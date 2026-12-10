@@ -1,0 +1,31 @@
+name: Verify TimescaleDB rollups
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Start a local TimescaleDB database
+        run: |
+          docker run --detach --name timescale-test --network none \
+            --env POSTGRES_HOST_AUTH_METHOD=trust timescale/timescaledb:latest-pg18
+          for attempt in {1..30}; do
+            if docker exec timescale-test pg_isready -q -h localhost -U postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs timescale-test
+          exit 1
+      - name: Build the hypertable and verify all hourly results
+        run: |
+          docker exec -i timescale-test psql -X -h localhost -U postgres < setup.sql
+          docker exec -i timescale-test psql -X -h localhost -U postgres < verify.sql
