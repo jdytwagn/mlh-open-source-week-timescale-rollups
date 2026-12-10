@@ -2,6 +2,9 @@
 SET TIME ZONE 'UTC';
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
+CREATE TABLE demonstration_clock (anchor_hour timestamptz NOT NULL);
+INSERT INTO demonstration_clock VALUES (date_trunc('hour', now()));
+
 CREATE TABLE room_temperature (
     observed_at timestamptz NOT NULL,
     room text NOT NULL,
@@ -15,8 +18,8 @@ SELECT stamp, room, round(base + 1.3 * sin(step::double precision / 11)::numeric
 FROM (
     SELECT stamp, row_number() OVER (ORDER BY stamp) AS step
     FROM generate_series(
-        date_trunc('hour', now()) - interval '6 hours',
-        date_trunc('hour', now()) - interval '5 minutes',
+        (SELECT anchor_hour FROM demonstration_clock) - interval '6 hours',
+        (SELECT anchor_hour FROM demonstration_clock) - interval '5 minutes',
         interval '5 minutes'
     ) AS sample(stamp)
 ) AS ticks
@@ -34,10 +37,13 @@ FROM room_temperature
 GROUP BY 1, 2
 WITH NO DATA;
 
+SELECT anchor_hour, anchor_hour - interval '6 hours' AS start_hour
+FROM demonstration_clock
+\gset
 CALL refresh_continuous_aggregate(
     'room_temperature_hourly',
-    date_trunc('hour', now()) - interval '6 hours',
-    date_trunc('hour', now())
+    :'start_hour'::timestamptz,
+    :'anchor_hour'::timestamptz
 );
 
 SELECT add_continuous_aggregate_policy(
@@ -48,5 +54,8 @@ SELECT add_continuous_aggregate_policy(
 );
 
 -- These observations arrive after refresh. The real-time view must still include them.
-INSERT INTO room_temperature VALUES
-    (now(), 'Lab', 23.35), (now(), 'Library', 20.15), (now(), 'Workshop', 22.42);
+INSERT INTO room_temperature
+SELECT anchor_hour + interval '5 minutes', room, temperature_c
+FROM demonstration_clock
+CROSS JOIN (VALUES ('Lab', 23.35), ('Library', 20.15), ('Workshop', 22.42))
+    AS rooms(room, temperature_c);

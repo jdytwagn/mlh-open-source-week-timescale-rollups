@@ -10,7 +10,7 @@ BEGIN
         RAISE EXCEPTION 'Expected 7 hourly buckets per room';
     END IF;
     IF (SELECT sum(samples) FROM room_temperature_hourly
-        WHERE hour = date_trunc('hour', now())) <> 3 THEN
+        WHERE hour = (SELECT anchor_hour FROM demonstration_clock)) IS DISTINCT FROM 3 THEN
         RAISE EXCEPTION 'The real-time bucket must include all three newly inserted rows';
     END IF;
     IF EXISTS (
@@ -36,7 +36,7 @@ SELECT (SELECT extversion FROM pg_extension WHERE extname = 'timescaledb') AS ti
        (SELECT count(*) FROM room_temperature) AS raw_rows,
        (SELECT count(*) FROM room_temperature_hourly) AS aggregated_rows,
        (SELECT sum(samples) FROM room_temperature_hourly
-        WHERE hour = date_trunc('hour', now())) AS live_observations,
+        WHERE hour = (SELECT anchor_hour FROM demonstration_clock)) AS live_observations,
        'Matches direct GROUP BY' AS verification;
 
 SELECT hour, room, samples, round(avg_c, 2) AS average_c, min_c, max_c

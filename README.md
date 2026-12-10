@@ -15,4 +15,6 @@ psql -X -f verify.sql
 
 The verification checks 219 raw observations and 21 per-room hourly rows, compares every
 rollup with a direct aggregation, and checks that the three unmaterialized observations are
-visible. Run both scripts consecutively in the same clock hour.
+visible. A GitHub Copilot review pointed out a clock-hour boundary issue in the test.
+The setup now stores its anchor hour so that validation uses the same timestamp even
+if it runs in a different clock hour.
